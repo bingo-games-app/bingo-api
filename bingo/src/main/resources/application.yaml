@@ -7,3 +7,8 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+
+jwt:
+  # Chave HS256 codificada em Base64; gere uma chave aleatória com pelo menos 32 bytes.
+  secret-base64: ${JWT_SECRET_BASE64}
+  expiration-seconds: ${JWT_EXPIRATION_SECONDS:86400}

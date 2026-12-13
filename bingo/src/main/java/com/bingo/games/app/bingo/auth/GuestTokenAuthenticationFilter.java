@@ -1,6 +1,6 @@
 package com.bingo.games.app.bingo.auth;
 
-import com.bingo.games.app.bingo.participant.ParticipantRepository;
+import com.bingo.games.app.bingo.participant.infra.repositories.queries.JdbcParticipantRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,9 +20,9 @@ public class GuestTokenAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final GuestTokenService tokens;
-    private final ParticipantRepository participants;
+    private final JdbcParticipantRepository participants;
 
-    public GuestTokenAuthenticationFilter(GuestTokenService tokens, ParticipantRepository participants) {
+    public GuestTokenAuthenticationFilter(GuestTokenService tokens, JdbcParticipantRepository participants) {
         this.tokens = tokens;
         this.participants = participants;
     }
@@ -37,14 +37,19 @@ public class GuestTokenAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith(BEARER_PREFIX)) {
             String token = header.substring(BEARER_PREFIX.length()).trim();
 
-            participants.findByTokenHash(tokens.hash(token)).ifPresent(participant -> {
-                var authentication = UsernamePasswordAuthenticationToken.authenticated(
-                        participant, null, List.of(new SimpleGrantedAuthority("ROLE_GUEST")));
+            // Guest tokens são Base64 URL-safe e não contêm pontos. Tokens compactos
+            // ficam a cargo do filtro JWT, inclusive quando são inválidos.
+            boolean compactToken = token.split("\\.", -1).length == 3;
+            if (!compactToken && SecurityContextHolder.getContext().getAuthentication() == null) {
+                participants.findByTokenHash(tokens.hash(token)).ifPresent(participant -> {
+                    var authentication = UsernamePasswordAuthenticationToken.authenticated(
+                            participant, null, List.of(new SimpleGrantedAuthority("ROLE_GUEST")));
 
-                SecurityContext context = SecurityContextHolder.createEmptyContext();
-                context.setAuthentication(authentication);
-                SecurityContextHolder.setContext(context);
-            });
+                    SecurityContext context = SecurityContextHolder.createEmptyContext();
+                    context.setAuthentication(authentication);
+                    SecurityContextHolder.setContext(context);
+                });
+            }
         }
 
         chain.doFilter(request, response);
